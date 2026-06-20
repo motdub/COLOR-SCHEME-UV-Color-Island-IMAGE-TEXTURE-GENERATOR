@@ -1,0 +1,7 @@
+# Copy and paste this entire line into a PowerShell terminal:
+cd "C:\YOUR-PATH-HERE\COLOR-SCHEME-UV-Color-Island-IMAGE-TEXTURE-GENERATOR" ; .\launch-browser-GUI.bat
+
+# Replace YOUR-PATH-HERE with the actual folder path where you extracted/cloned this project.
+# Example: cd "C:\Users\Matt\Downloads\COLOR-SCHEME-UV-Color-Island-IMAGE-TEXTURE-GENERATOR" ; .\launch-browser-GUI.bat
+# Run PowerShell as Administrator if you encounter permission issues.
+# The tool will open in your Chrome-based (or default) web browser.

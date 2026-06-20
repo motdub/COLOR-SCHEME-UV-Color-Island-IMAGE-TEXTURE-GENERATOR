@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UV Color Island Texture Generator</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root { color-scheme: dark; }
+  body { background: #0f172a; font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  .glass-panel { background: rgba(30, 41, 59, 0.85); backdrop-filter: blur(12px); border: 1px solid rgba(71, 85, 105, 0.5); }
+  input[type="color"] { -webkit-appearance: none; appearance: none; width: 100%; height: 52px; border: 2px solid #334155; border-radius: 10px; cursor: pointer; background: transparent; padding: 3px; }
+  input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type="color"]::-webkit-color-swatch { border: none; border-radius: 6px; }
+  input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border-radius: 4px; background: #334155; outline: none; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #60a5fa; cursor: pointer; border: 2px solid #1e293b; box-shadow: 0 0 8px rgba(96,165,250,0.4); }
+  select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M6 8L1 3h10z' fill='%2394a3b8'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px; -webkit-appearance: none; appearance: none; }
+  .preview-container { background: repeating-conic-gradient(#1e293b 0% 25%, #0f172a 0% 50%) 50% / 20px 20px; border-radius: 16px; overflow: hidden; position: relative; }
+  canvas#previewCanvas { image-rendering: auto; max-width: 100%; height: auto; cursor: grab; display: block; }
+  canvas#previewCanvas:active, canvas#previewCanvas.panning { cursor: grabbing; }
+  .btn-primary { background: linear-gradient(135deg,#3b82f6,#2563eb); transition: all 0.2s ease; }
+  .btn-primary:hover { background: linear-gradient(135deg,#60a5fa,#3b82f6); box-shadow: 0 4px 20px rgba(59,130,246,0.4); transform: translateY(-1px); }
+  .btn-success { background: linear-gradient(135deg,#10b981,#059669); transition: all 0.2s ease; }
+  .btn-success:hover { background: linear-gradient(135deg,#34d399,#10b981); box-shadow: 0 4px 20px rgba(16,185,129,0.4); transform: translateY(-1px); }
+  .btn-reset { background: linear-gradient(135deg,#64748b,#475569); transition: all 0.2s ease; }
+  .btn-reset:hover { background: linear-gradient(135deg,#94a3b8,#64748b); box-shadow: 0 4px 20px rgba(100,116,139,0.4); }
+  .btn-undo { background: linear-gradient(135deg,#f59e0b,#d97706); transition: all 0.2s ease; }
+  .btn-undo:hover { background: linear-gradient(135deg,#fbbf24,#f59e0b); box-shadow: 0 4px 20px rgba(245,158,11,0.4); transform: translateY(-1px); }
+  .info-badge { background: rgba(59,130,246,0.15); border: 1px solid rgba(59,130,246,0.3); border-radius: 8px; }
+  label { user-select: none; }
+  ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #0f172a; } ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+  #zoomIndicator { transition: opacity 0.3s ease; }
+  .color-wheel-overlay { position: absolute; top: 8px; right: 8px; z-index: 20; background: rgba(15,23,42,0.92); backdrop-filter: blur(8px); border: 1px solid rgba(71,85,105,0.6); border-radius: 12px; padding: 6px; transition: opacity 0.3s ease, transform 0.3s ease; }
+  .color-wheel-overlay.hidden-overlay { opacity: 0; pointer-events: none; transform: scale(0.85); }
+  #colorWheelToggle { position: absolute; top: 6px; right: 6px; z-index: 21; width: 22px; height: 22px; border-radius: 50%; background: rgba(30,41,59,0.9); border: 1px solid rgba(71,85,105,0.6); color: #94a3b8; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s ease; }
+  #colorWheelToggle:hover { background: rgba(59,130,246,0.3); color: #fff; }
+  #wheelResizeHandle { position: absolute; bottom: 2px; right: 2px; width: 16px; height: 16px; cursor: nwse-resize; z-index: 22; color: #64748b; font-size: 14px; line-height: 16px; text-align: center; user-select: none; }
+  #wheelResizeHandle:hover { color: #94a3b8; }
+  #colorWheelCanvas { cursor: crosshair; }
+  #colorSchemeGroup { position: relative; display: flex; flex-wrap: wrap; gap: 3px; }
+  #colorSchemeGroup .scheme-btn { position: relative; z-index: 1; padding: 8px 10px; font-size: 0.7rem; font-weight: 500; border-radius: 8px; cursor: pointer; transition: color 0.25s ease; background: transparent; border: none; color: #94a3b8; white-space: nowrap; flex: 0 0 auto; user-select: none; }
+  #colorSchemeGroup .scheme-btn.active { color: #fff; }
+  #colorSchemeGroup .scheme-btn:hover:not(.active) { color: #cbd5e1; }
+  #schemePill { position: absolute; z-index: 0; background: #2563eb; border-radius: 8px; pointer-events: none; transition: left 0.3s ease, top 0.3s ease, width 0.3s ease, height 0.3s ease; }
+  .hex-list-item { cursor: pointer; transition: background 0.15s ease; border-radius: 6px; }
+  .hex-list-item:hover { background: rgba(59,130,246,0.2); }
+  .hex-list-item .copied-tooltip { opacity: 0; transition: opacity 0.2s ease; pointer-events: none; }
+  .hex-list-item.show-tooltip .copied-tooltip { opacity: 1; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 md:p-6 text-slate-100">
+
+  <header class="w-full max-w-7xl mb-4">
+    <div class="flex items-start gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xl shadow-lg shadow-blue-500/20 flex-shrink-0 mt-1">🎨</div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-3 flex-wrap">
+          <h1 class="text-2xl md:text-3xl font-bold bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">
+            UV Color Island Texture Generator <span class="text-lg md:text-xl text-slate-500 font-normal">(scroll down to bottom of page for color theory information)</span>
+          </h1>
+        </div>
+        <p class="text-slate-400 text-sm">Generate texture maps with color islands for Blender & 3D workflows</p>
+      </div>
+    </div>
+  </header>
+
+  <div class="w-full max-w-7xl flex flex-col lg:flex-row gap-6">
+    <aside class="w-full lg:w-80 flex-shrink-0">
+      <div class="glass-panel rounded-2xl p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Canvas Resolution</label>
+          <select id="resolution" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-slate-100 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent cursor-pointer">
+            <option value="1024">1024 × 1024</option><option value="2048" selected>2048 × 2048 (Recommended)</option><option value="4096">4096 × 4096</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Grid Size</label>
+          <select id="gridSize" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-slate-100 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent cursor-pointer">
+            <option value="4">4×4 (16 islands)</option><option value="8" selected>8×8 (64 islands)</option><option value="16">16×16 (256 islands)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Line Art Border Width: <span id="borderWidthLabel" class="text-blue-400">2px</span></label>
+          <input type="range" id="borderWidth" min="1" max="3" value="2" class="w-full cursor-pointer">
+          <div class="flex justify-between text-xs text-slate-500 mt-1"><span>1px</span><span>2px</span><span>3px</span></div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Plus Sign Thickness: <span id="plusThicknessLabel" class="text-blue-400">2px</span></label>
+          <input type="range" id="plusThickness" min="1" max="100" value="2" class="w-full cursor-pointer">
+          <div class="flex justify-between text-xs text-slate-500 mt-1"><span>1px</span><span>50px</span><span>100px</span></div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Transparent Gap: <span id="transparentGapLabel" class="text-blue-400">4px</span></label>
+          <input type="range" id="transparentGap" min="1" max="50" value="4" class="w-full cursor-pointer">
+          <div class="flex justify-between text-xs text-slate-500 mt-1"><span>1px</span><span>25px</span><span>50px</span></div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Color Scheme</label>
+          <div id="colorSchemeGroup" class="bg-slate-800 rounded-xl p-1">
+            <div id="schemePill"></div>
+            <button class="scheme-btn" data-scheme="random">🎲 Chaos</button>
+            <button class="scheme-btn active" data-scheme="monochromatic">🎨 Mono</button>
+            <button class="scheme-btn" data-scheme="analogous">🌈 Analog</button>
+            <button class="scheme-btn" data-scheme="complementary">⚡ Complem</button>
+            <button class="scheme-btn" data-scheme="split-complementary">✨ Split-C</button>
+            <button class="scheme-btn" data-scheme="triadic">🔺 Triadic</button>
+            <button class="scheme-btn" data-scheme="tetradic">🔲 Tetrad</button>
+          </div>
+          <button id="regenerateRandomBtn" class="hidden btn-primary w-full py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-white mt-2">🎲 Regenerate Random</button>
+        </div>
+        <div id="baseColorGroup">
+          <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Base Color</label>
+          <input type="color" id="baseColor" value="#3b82f6">
+          <p class="text-xs text-slate-500 mt-1" id="baseColorHex">#3b82f6</p>
+        </div>
+
+        <div class="info-badge p-3 space-y-3">
+          <p class="text-xs font-semibold text-blue-400 uppercase tracking-wider">Image Adjustments</p>
+          <div><label class="flex justify-between text-xs text-slate-300">Saturation <span id="satLabel" class="text-blue-400">100%</span></label><input type="range" id="saturation" min="0" max="300" value="100" class="w-full cursor-pointer mt-1"></div>
+          <div><label class="flex justify-between text-xs text-slate-300">Brightness <span id="briLabel" class="text-blue-400">100%</span></label><input type="range" id="brightness" min="0" max="300" value="100" class="w-full cursor-pointer mt-1"></div>
+          <div><label class="flex justify-between text-xs text-slate-300">Contrast <span id="conLabel" class="text-blue-400">100%</span></label><input type="range" id="contrast" min="0" max="300" value="100" class="w-full cursor-pointer mt-1"></div>
+          <div><label class="flex justify-between text-xs text-slate-300">Gamma <span id="gamLabel" class="text-blue-400">1.0</span></label><input type="range" id="gamma" min="30" max="300" value="100" class="w-full cursor-pointer mt-1"></div>
+          <div><label class="flex justify-between text-xs text-slate-300">Glow <span id="gloLabel" class="text-blue-400">0</span></label><input type="range" id="glow" min="0" max="100" value="0" class="w-full cursor-pointer mt-1"></div>
+          <div><label class="flex justify-between text-xs text-slate-300">Bloom <span id="bloLabel" class="text-blue-400">0</span></label><input type="range" id="bloom" min="0" max="100" value="0" class="w-full cursor-pointer mt-1"></div>
+          <div><label class="flex justify-between text-xs text-slate-300">Emission <span id="emiLabel" class="text-blue-400">0</span></label><input type="range" id="emission" min="0" max="100" value="0" class="w-full cursor-pointer mt-1"></div>
+          <div class="flex gap-2"><button id="resetAdjBtn" class="btn-reset flex-1 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-white">Reset Adjust</button><button id="undoBtn" class="btn-undo flex-1 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-white">↩ Undo (<span id="undoCount">0</span>)</button></div>
+        </div>
+
+        <div class="space-y-3 pt-2">
+          <button id="generateBtn" class="btn-primary w-full py-3 rounded-xl text-sm font-bold uppercase tracking-wider text-white shadow-lg">⚡ Generate Texture</button>
+          <button id="downloadBtn" class="btn-success w-full py-3 rounded-xl text-sm font-bold uppercase tracking-wider text-white shadow-lg">⬇ Download PNG</button>
+        </div>
+        <div class="info-badge p-3 text-xs text-slate-300">
+          <p class="mb-1"><span class="text-blue-400 font-semibold">Tip:</span> UV unwrap your model so each face island sits within a color block.</p>
+        </div>
+      </div>
+    </aside>
+
+    <main class="flex-1 min-w-0">
+      <div class="glass-panel rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-4"><h2 class="text-lg font-semibold text-slate-200">Live Preview</h2><div class="flex items-center gap-2"><span id="zoomIndicator" class="text-xs text-slate-400 bg-slate-800 px-2 py-1 rounded-full opacity-0 transition-opacity">100%</span><button id="resetViewBtn" class="btn-reset text-xs font-semibold px-3 py-1.5 rounded-lg text-white" title="Reset zoom & pan">↺ Reset View</button><button id="downloadBtn2" class="btn-success text-xs font-semibold px-3 py-1.5 rounded-lg text-white" title="Download PNG">⬇ Download PNG</button></div></div>
+        <div id="infoBar" class="flex flex-wrap gap-2 text-xs mb-4"><span class="px-3 py-1 rounded-full bg-slate-700 text-slate-300">8×8 Grid</span><span class="px-3 py-1 rounded-full bg-slate-700 text-slate-300">64 Islands</span><span class="px-3 py-1 rounded-full bg-slate-700 text-slate-300">2048×2048px</span></div>
+        <div class="flex gap-3">
+          <div class="flex-shrink-0 w-36 max-h-[500px] overflow-y-auto glass-panel rounded-xl p-2 space-y-1" id="hexColorListContainer"><p class="text-xs font-semibold text-slate-400 text-center mb-2">Color Codes</p><div id="hexColorList" class="space-y-0.5"></div><p class="text-xs text-slate-500 text-center mt-2">Click to copy</p></div>
+          <div class="preview-container flex items-center justify-center p-4 min-h-[400px] flex-1">
+            <canvas id="previewCanvas" class="rounded-lg shadow-2xl" width="512" height="512"></canvas>
+            <button id="colorWheelToggle" title="Toggle Color Wheel">🎯</button>
+            <div id="colorWheelOverlay" class="color-wheel-overlay" style="width:132px; height:132px;"><canvas id="colorWheelCanvas" width="120" height="120" class="rounded-full"></canvas><div id="wheelResizeHandle" title="Drag to resize">↘</div></div>
+          </div>
+        </div>
+        <p class="text-xs text-slate-500 mt-3 text-center">Scroll to zoom · Middle-click + drag to pan · Drag wheel dots to rotate palette · Drag ↘ to resize wheel</p>
+      </div>
+    </main>
+  </div>
+
+  <section class="w-full max-w-7xl mt-8">
+    <div class="glass-panel rounded-2xl p-6 text-sm text-slate-300 leading-relaxed space-y-4 border border-slate-700/50">
+      <h2 class="text-lg font-bold text-slate-200">Color Theory & Psychology — What Each Color Represents</h2>
+      <p class="text-slate-400 text-xs">In color theory and psychology, colors carry heavy emotional weight, cultural meanings, and psychological associations.</p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div><p class="text-red-400 font-semibold mb-2">🔥 Warm Colors (Energy & Emotion)</p><p class="mb-1"><span class="text-red-400 font-semibold">Red:</span> Passion, love, anger, danger. Highly stimulating — increases heart rate, creates urgency.</p><p class="mb-1"><span class="text-orange-400 font-semibold">Orange:</span> Creativity, enthusiasm, warmth, vitality. Balances red's fire with yellow's cheer.</p><p class="mb-1"><span class="text-yellow-400 font-semibold">Yellow:</span> Happiness, intellect, energy, caution. Brightest to the eye — too much causes fatigue.</p></div>
+        <div><p class="text-blue-400 font-semibold mb-2">🧊 Cool Colors (Calm & Growth)</p><p class="mb-1"><span class="text-green-400 font-semibold">Green:</span> Nature, growth, healing, money, wealth. Easiest color for the eye to process.</p><p class="mb-1"><span class="text-blue-400 font-semibold">Blue:</span> Trust, loyalty, stability, calm. Sky & ocean — IBM, Intel, Meta lean on blue.</p><p class="mb-1"><span class="text-purple-400 font-semibold">Purple:</span> Royalty, luxury, mystery, spirituality. Rare dye — premium quality vibe.</p></div>
+      </div>
+      <div><p class="text-slate-400 font-semibold mb-2">⚖️ Neutrals (Structure & Balance)</p><div class="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-2"><p><span class="text-white font-semibold">Black:</span> Power, elegance, sophistication — also death, mourning. A chameleon.</p><p><span class="text-gray-300 font-semibold">White:</span> Purity, innocence, cleanliness, minimalism. Mourning in some Eastern cultures.</p><p><span class="text-gray-400 font-semibold">Gray:</span> Neutrality, balance, professionalism. Practicality and timelessness.</p><p><span class="text-amber-600 font-semibold">Brown:</span> Earthiness, reliability, comfort, stability. Grounded and organic.</p></div></div>
+      <p class="text-slate-500 italic text-xs">Context is everything — a color's meaning changes with culture and usage. Red = passion or danger depending on context.</p>
+    </div>
+  </section>
+
+  <footer class="w-full max-w-7xl mt-4 mb-6 text-center">
+    <p class="text-xs text-slate-600">© 2026 motdub. All Rights Reserved. Unauthorized sale or modification of this code is prohibited without permission from the author.</p>
+  </footer>
+
+  <canvas id="offscreenCanvas" style="display:none;"></canvas>
+  <canvas id="postProcessCanvas" style="display:none;"></canvas>
+  <a id="downloadLink" style="display:none;" download="uv-island-texture.png"></a>
+
+<script>
+(function() {
+  const resolutionSelect = document.getElementById('resolution');
+  const gridSizeSelect = document.getElementById('gridSize');
+  const borderWidthInput = document.getElementById('borderWidth');
+  const borderWidthLabel = document.getElementById('borderWidthLabel');
+  const plusThicknessInput = document.getElementById('plusThickness');
+  const plusThicknessLabel = document.getElementById('plusThicknessLabel');
+  const transparentGapInput = document.getElementById('transparentGap');
+  const transparentGapLabel = document.getElementById('transparentGapLabel');
+  const colorSchemeGroup = document.getElementById('colorSchemeGroup');
+  const baseColorInput = document.getElementById('baseColor');
+  const baseColorHex = document.getElementById('baseColorHex');
+  const baseColorGroup = document.getElementById('baseColorGroup');
+  const generateBtn = document.getElementById('generateBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const resetViewBtn = document.getElementById('resetViewBtn');
+  const previewCanvas = document.getElementById('previewCanvas');
+  const previewCtx = previewCanvas.getContext('2d');
+  const offscreenCanvas = document.getElementById('offscreenCanvas');
+  const offscreenCtx = offscreenCanvas.getContext('2d');
+  const postProcessCanvas = document.getElementById('postProcessCanvas');
+  const postProcessCtx = postProcessCanvas.getContext('2d');
+  const downloadLink = document.getElementById('downloadLink');
+  const infoBar = document.getElementById('infoBar');
+  const colorWheelCanvas = document.getElementById('colorWheelCanvas');
+  const colorWheelCtx = colorWheelCanvas.getContext('2d');
+  const colorWheelOverlay = document.getElementById('colorWheelOverlay');
+  const colorWheelToggle = document.getElementById('colorWheelToggle');
+  const wheelResizeHandle = document.getElementById('wheelResizeHandle');
+  const zoomIndicator = document.getElementById('zoomIndicator');
+  const hexColorList = document.getElementById('hexColorList');
+  const schemePill = document.getElementById('schemePill');
+  const undoBtn = document.getElementById('undoBtn');
+  const undoCount = document.getElementById('undoCount');
+  const downloadBtn2 = document.getElementById('downloadBtn2');
+  const resetAdjBtn = document.getElementById('resetAdjBtn');
+
+  let state = {
+    resolution: 2048, gridSize: 8, borderWidth: 2,
+    plusThickness: 2, transparentGap: 4, colorScheme: 'monochromatic',
+    baseColor: '#3b82f6', seed: Math.random(), randomHueAnchors: [],
+    hueOffset: 0, zoom: 1, panX: 0, panY: 0,
+    isPanning: false, lastMouseX: 0, lastMouseY: 0,
+    currentColors: [], wheelVisible: true,
+    wheelSize: 120, isDraggingDots: false,
+    dragStartAngle: 0, dragStartHueOffset: 0,
+    isResizingWheel: false, resizeStartSize: 120,
+    resizeStartX: 0, resizeStartY: 0,
+    saturation: 100, brightness: 100, contrast: 100, gamma: 100,
+    glow: 0, bloom: 0, emission: 0,
+    undoStack: []
+  };
+
+  function snapshot() { return { seed: state.seed, hueOffset: state.hueOffset, colorScheme: state.colorScheme, baseColor: state.baseColor, randomHueAnchors: [...state.randomHueAnchors], currentColors: [...state.currentColors], saturation: state.saturation, brightness: state.brightness, contrast: state.contrast, gamma: state.gamma, glow: state.glow, bloom: state.bloom, emission: state.emission, gridSize: state.gridSize, borderWidth: state.borderWidth, plusThickness: state.plusThickness, transparentGap: state.transparentGap }; }
+  function restoreSnapshot(snap) { state.seed = snap.seed; state.hueOffset = snap.hueOffset; state.colorScheme = snap.colorScheme; state.baseColor = snap.baseColor; state.randomHueAnchors = snap.randomHueAnchors; state.currentColors = snap.currentColors; state.saturation = snap.saturation; state.brightness = snap.brightness; state.contrast = snap.contrast; state.gamma = snap.gamma; state.glow = snap.glow; state.bloom = snap.bloom; state.emission = snap.emission; state.gridSize = snap.gridSize; state.borderWidth = snap.borderWidth; state.plusThickness = snap.plusThickness; state.transparentGap = snap.transparentGap; }
+
+  function pushUndo() { state.undoStack.push(snapshot()); if (state.undoStack.length > 25) state.undoStack.shift(); updateUndoUI(); }
+  function performUndo() { if (state.undoStack.length === 0) return; const snap = state.undoStack.pop(); restoreSnapshot(snap); updateAllSliders(); toggleBaseColor(); renderTexture(false); updateUndoUI(); }
+  function updateUndoUI() { undoCount.textContent = state.undoStack.length; undoBtn.style.opacity = state.undoStack.length > 0 ? '1' : '0.5'; }
+
+  function updateAllSliders() {
+    document.getElementById('saturation').value = state.saturation; document.getElementById('satLabel').textContent = state.saturation + '%';
+    document.getElementById('brightness').value = state.brightness; document.getElementById('briLabel').textContent = state.brightness + '%';
+    document.getElementById('contrast').value = state.contrast; document.getElementById('conLabel').textContent = state.contrast + '%';
+    document.getElementById('gamma').value = state.gamma; document.getElementById('gamLabel').textContent = (state.gamma / 100).toFixed(1);
+    document.getElementById('glow').value = state.glow; document.getElementById('gloLabel').textContent = state.glow;
+    document.getElementById('bloom').value = state.bloom; document.getElementById('bloLabel').textContent = state.bloom;
+    document.getElementById('emission').value = state.emission; document.getElementById('emiLabel').textContent = state.emission;
+    borderWidthInput.value = state.borderWidth; borderWidthLabel.textContent = state.borderWidth + 'px';
+    plusThicknessInput.value = state.plusThickness; plusThicknessLabel.textContent = state.plusThickness + 'px';
+    transparentGapInput.value = state.transparentGap; transparentGapLabel.textContent = state.transparentGap + 'px';
+    gridSizeSelect.value = state.gridSize; resolutionSelect.value = state.resolution;
+    baseColorInput.value = state.baseColor; baseColorHex.textContent = state.baseColor;
+    colorSchemeGroup.querySelectorAll('.scheme-btn').forEach(b => b.classList.remove('active'));
+    const ab = colorSchemeGroup.querySelector('.scheme-btn[data-scheme="' + state.colorScheme + '"]');
+    if (ab) ab.classList.add('active');
+    updateSchemePill();
+  }
+
+  function resetView() { state.zoom = 1; state.panX = state.resolution / 2; state.panY = state.resolution / 2; updatePreview(); }
+  function seededRandom(s) { const x = Math.sin(s * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+  function hexToHSL(hex) {
+    let r, g, b; hex = hex.replace('#', '');
+    if (hex.length === 3) { r = parseInt(hex[0]+hex[0],16)/255; g = parseInt(hex[1]+hex[1],16)/255; b = parseInt(hex[2]+hex[2],16)/255; }
+    else { r = parseInt(hex.substring(0,2),16)/255; g = parseInt(hex.substring(2,4),16)/255; b = parseInt(hex.substring(4,6),16)/255; }
+    const max = Math.max(r,g,b), min = Math.min(r,g,b), l = (max+min)/2;
+    let h = 0, s = 0;
+    if (max !== min) { const d = max-min; s = l>0.5 ? d/(2-max-min) : d/(max+min); switch(max){ case r: h=((g-b)/d+(g<b?6:0))/6; break; case g: h=((b-r)/d+2)/6; break; case b: h=((r-g)/d+4)/6; break; } }
+    return { h: h*360, s: s*100, l: l*100 };
+  }
+
+  function hslToHex(h,s,l) {
+    h = ((h%360)+360)%360; s = Math.max(0,Math.min(100,s))/100; l = Math.max(0,Math.min(100,l))/100;
+    const c = (1-Math.abs(2*l-1))*s, x = c*(1-Math.abs(((h/60)%2)-1)), m = l-c/2;
+    let r,g,b;
+    if(h<60){r=c;g=x;b=0;}else if(h<120){r=x;g=c;b=0;}else if(h<180){r=0;g=c;b=x;}else if(h<240){r=0;g=x;b=c;}else if(h<300){r=x;g=0;b=c;}else{r=c;g=0;b=x;}
+    r=Math.round((r+m)*255); g=Math.round((g+m)*255); b=Math.round((b+m)*255);
+    return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
+  }
+
+  function generateRandomAnchors(N, seed) {
+    // Generate N hue anchors evenly distributed with random jitter within each sector
+    const anchors = [];
+    const sectorSize = 360 / N;
+    for (let i = 0; i < N; i++) {
+      const sectorStart = i * sectorSize;
+      const jitter = seededRandom(seed + i * 1000) * sectorSize * 0.7; // 70% jitter within sector
+      anchors.push((sectorStart + sectorSize * 0.15 + jitter) % 360);
+    }
+    return anchors;
+  }
+
+  function generateSchemeColors(baseColor, scheme, gridSize, seed, hueOffset) {
+    const baseHSL = hexToHSL(baseColor);
+    const h = (baseHSL.h + hueOffset) % 360, s = baseHSL.s, l = baseHSL.l;
+    const colors = [];
+    function jitteredColor(hue, sat, light, cellIdx) {
+      const s1=seed+cellIdx, s2=seed+cellIdx+10000, s3=seed+cellIdx+20000;
+      return hslToHex(hue+(seededRandom(s1)-0.5)*8, Math.max(5,Math.min(100,sat+(seededRandom(s2)-0.5)*14)), Math.max(5,Math.min(95,light+(seededRandom(s3)-0.5)*16)));
+    }
+    switch(scheme) {
+      case 'monochromatic': for(let row=0;row<gridSize;row++)for(let col=0;col<gridSize;col++){const ci=row*gridSize+col;colors.push(jitteredColor(h,20+(col/(gridSize-1))*80,15+(row/(gridSize-1))*75,ci));}break;
+      case 'analogous':{const hues=[h-60,h-30,h,h+30,h+60];for(let row=0;row<gridSize;row++)for(let col=0;col<gridSize;col++){const ci=row*gridSize+col,hi=Math.min(Math.floor(col/gridSize*hues.length),hues.length-1);colors.push(jitteredColor(hues[hi],s*(0.6+0.4*(col%2)),25+(row/Math.max(gridSize-1,1))*60,ci));}}break;
+      case 'complementary':{const hues=[h,h+180];for(let row=0;row<gridSize;row++)for(let col=0;col<gridSize;col++){const ci=row*gridSize+col;colors.push(jitteredColor(hues[col<gridSize/2?0:1],s*(0.5+0.5*((row+col)%3)/2),20+(row/Math.max(gridSize-1,1))*65,ci));}}break;
+      case 'split-complementary':{const hues=[h,h+150,h+210];for(let row=0;row<gridSize;row++)for(let col=0;col<gridSize;col++){const ci=row*gridSize+col,hi=Math.min(Math.floor(col/gridSize*hues.length),hues.length-1);colors.push(jitteredColor(hues[hi],s*(0.6+0.4*(col%2)),25+(row/Math.max(gridSize-1,1))*60,ci));}}break;
+      case 'triadic':{const hues=[h,h+120,h+240];for(let row=0;row<gridSize;row++)for(let col=0;col<gridSize;col++){const ci=row*gridSize+col,hi=Math.min(Math.floor(col/gridSize*hues.length),hues.length-1);colors.push(jitteredColor(hues[hi],s*(0.6+0.4*((row+col)%3)/2),20+(row/Math.max(gridSize-1,1))*65,ci));}}break;
+      case 'tetradic':{const hues=[h,h+90,h+180,h+270];for(let row=0;row<gridSize;row++)for(let col=0;col<gridSize;col++){const ci=row*gridSize+col,hi=Math.min(Math.floor(col/gridSize*hues.length),hues.length-1);colors.push(jitteredColor(hues[hi],s*(0.5+0.5*(col%3)/2),20+(row/Math.max(gridSize-1,1))*65,ci));}}break;
+      case 'random': {
+        // Use saved anchors + hueOffset so rotation preserves spacing
+        const anchors = state.randomHueAnchors.length === gridSize ? state.randomHueAnchors : generateRandomAnchors(gridSize, seed);
+        state.randomHueAnchors = anchors;
+        for (let row = 0; row < gridSize; row++) {
+          for (let col = 0; col < gridSize; col++) {
+            const ci = row * gridSize + col;
+            const anchorHue = (anchors[row % anchors.length] + col * 2.5 + hueOffset) % 360;
+            const cellS = 55 + (col / Math.max(gridSize - 1, 1)) * 45;
+            const cellL = 20 + (row / Math.max(gridSize - 1, 1)) * 65;
+            colors.push(jitteredColor(anchorHue, cellS, cellL, ci));
+          }
+        }
+        break;
+      }
+      default: for(let row=0;row<gridSize;row++)for(let col=0;col<gridSize;col++)colors.push('#cccccc');break;
+    }
+    return colors;
+  }
+
+  // ── Post Processing ──
+  function applyPostProcessing() {
+    const { resolution } = state;
+    postProcessCanvas.width = resolution; postProcessCanvas.height = resolution;
+    postProcessCtx.clearRect(0, 0, resolution, resolution);
+    postProcessCtx.drawImage(offscreenCanvas, 0, 0);
+
+    const imgData = postProcessCtx.getImageData(0, 0, resolution, resolution);
+    const data = imgData.data;
+    const satFactor = state.saturation / 100, briFactor = state.brightness / 100;
+    const conFactor = state.contrast / 100, gamValue = state.gamma / 100;
+
+    for (let i = 0; i < data.length; i += 4) {
+      let r = data[i], g = data[i+1], b = data[i+2];
+      if (r === 0 && g === 0 && b === 0) continue;
+      if (data[i+3] === 0) continue;
+      if (satFactor !== 1) { const gray = 0.299*r+0.587*g+0.114*b; r=gray+(r-gray)*satFactor; g=gray+(g-gray)*satFactor; b=gray+(b-gray)*satFactor; }
+      r *= briFactor; g *= briFactor; b *= briFactor;
+      if (conFactor !== 1) { r=((r/255-0.5)*conFactor+0.5)*255; g=((g/255-0.5)*conFactor+0.5)*255; b=((b/255-0.5)*conFactor+0.5)*255; }
+      if (gamValue !== 1) { r=255*Math.pow(r/255,1/gamValue); g=255*Math.pow(g/255,1/gamValue); b=255*Math.pow(b/255,1/gamValue); }
+      data[i]=Math.max(0,Math.min(255,r)); data[i+1]=Math.max(0,Math.min(255,g)); data[i+2]=Math.max(0,Math.min(255,b));
+    }
+    postProcessCtx.putImageData(imgData, 0, 0);
+
+    const glowVal=state.glow, bloomVal=state.bloom, emissionVal=state.emission;
+    if (glowVal>0||bloomVal>0||emissionVal>0) {
+      postProcessCtx.globalCompositeOperation='source-over';
+      const brightCanvas=document.createElement('canvas'); brightCanvas.width=resolution; brightCanvas.height=resolution;
+      const brightCtx=brightCanvas.getContext('2d'); brightCtx.drawImage(postProcessCanvas,0,0);
+      const bData=brightCtx.getImageData(0,0,resolution,resolution); const bPix=bData.data;
+      for(let i=0;i<bPix.length;i+=4){const lum=0.299*bPix[i]+0.587*bPix[i+1]+0.114*bPix[i+2]; if(lum<128)bPix[i+3]=0;}
+      brightCtx.putImageData(bData,0,0);
+      if(glowVal>0){const gc=document.createElement('canvas'); gc.width=Math.max(1,Math.floor(resolution/4)); gc.height=Math.max(1,Math.floor(resolution/4)); const gctx=gc.getContext('2d'); gctx.drawImage(brightCanvas,0,0,gc.width,gc.height); postProcessCtx.globalAlpha=glowVal/100; postProcessCtx.globalCompositeOperation='lighter'; postProcessCtx.drawImage(gc,0,0,resolution,resolution); postProcessCtx.globalAlpha=1;}
+      if(bloomVal>0){const bc=document.createElement('canvas'); bc.width=Math.max(1,Math.floor(resolution/8)); bc.height=Math.max(1,Math.floor(resolution/8)); const bctx=bc.getContext('2d'); bctx.drawImage(brightCanvas,0,0,bc.width,bc.height); postProcessCtx.globalAlpha=bloomVal/100; postProcessCtx.globalCompositeOperation='lighter'; postProcessCtx.drawImage(bc,0,0,resolution,resolution); postProcessCtx.globalAlpha=1;}
+      if(emissionVal>0){const ec=document.createElement('canvas'); ec.width=Math.max(1,Math.floor(resolution/12)); ec.height=Math.max(1,Math.floor(resolution/12)); const ectx=ec.getContext('2d'); ectx.drawImage(brightCanvas,0,0,ec.width,ec.height); postProcessCtx.globalAlpha=emissionVal/100; postProcessCtx.globalCompositeOperation='lighter'; postProcessCtx.drawImage(ec,0,0,resolution,resolution); postProcessCtx.globalAlpha=1;}
+      postProcessCtx.globalCompositeOperation='source-over';
+    }
+    offscreenCtx.clearRect(0,0,resolution,resolution);
+    offscreenCtx.drawImage(postProcessCanvas,0,0);
+  }
+
+  function renderTexture(newSeed) {
+    if (newSeed) { state.seed = Math.random(); state.hueOffset = Math.floor(seededRandom(state.seed * 9999) * 360); }
+    const { resolution, gridSize, borderWidth, plusThickness, transparentGap, colorScheme, baseColor, seed, hueOffset } = state;
+    const colors = generateSchemeColors(baseColor, colorScheme, gridSize, seed, hueOffset);
+    state.currentColors = colors;
+    const cellSize = resolution / gridSize;
+    const scaledBorder = Math.max(1, Math.round((borderWidth / 1024) * resolution));
+    const scaledGap = Math.max(1, Math.round((transparentGap / 1024) * resolution));
+    const scaledPlusThick = Math.max(1, Math.round((plusThickness / 1024) * resolution));
+    offscreenCanvas.width = resolution; offscreenCanvas.height = resolution;
+    offscreenCtx.clearRect(0, 0, resolution, resolution);
+    for (let row = 0; row < gridSize; row++) {
+      for (let col = 0; col < gridSize; col++) {
+        const idx = row * gridSize + col;
+        const islandX = col * cellSize + scaledGap, islandY = row * cellSize + scaledGap;
+        const islandW = cellSize - scaledGap * 2, islandH = cellSize - scaledGap * 2;
+        offscreenCtx.fillStyle = colors[idx] || '#ffffff';
+        offscreenCtx.fillRect(islandX, islandY, islandW, islandH);
+        offscreenCtx.strokeStyle = '#000000'; offscreenCtx.lineWidth = scaledBorder;
+        offscreenCtx.strokeRect(islandX, islandY, islandW, islandH);
+        const cx = islandX + islandW / 2, cy = islandY + islandH / 2, halfThick = scaledPlusThick / 2;
+        offscreenCtx.fillStyle = '#000000';
+        offscreenCtx.fillRect(islandX, cy - halfThick, islandW, scaledPlusThick);
+        offscreenCtx.fillRect(cx - halfThick, islandY, scaledPlusThick, islandH);
+      }
+    }
+    applyPostProcessing();
+    updatePreview(); updateInfoBar(); drawColorWheel(); updateHexColorList();
+  }
+
+  function updatePreview() {
+    const displaySize = Math.min(600, previewCanvas.parentElement.clientWidth - 32);
+    previewCanvas.width = displaySize; previewCanvas.height = displaySize;
+    const { resolution } = state;
+    const baseScale = displaySize / resolution, effectiveScale = baseScale * state.zoom;
+    previewCtx.clearRect(0, 0, displaySize, displaySize);
+    previewCtx.save(); previewCtx.imageSmoothingEnabled = true; previewCtx.imageSmoothingQuality = 'high';
+    previewCtx.translate(displaySize / 2, displaySize / 2);
+    previewCtx.scale(effectiveScale, effectiveScale);
+    previewCtx.translate(-state.panX, -state.panY);
+    previewCtx.drawImage(offscreenCanvas, 0, 0);
+    previewCtx.restore();
+    const zoomPct = Math.round(state.zoom * 100); zoomIndicator.textContent = zoomPct + '%';
+    if (state.zoom === 1) { zoomIndicator.classList.add('opacity-0'); zoomIndicator.classList.remove('opacity-100'); }
+    else { zoomIndicator.classList.remove('opacity-0'); zoomIndicator.classList.add('opacity-100'); zoomIndicator.style.opacity = '1'; }
+  }
+
+  function updateInfoBar() {
+    const { resolution, gridSize, colorScheme } = state;
+    const schemeNames = { random:'Random Chaos', monochromatic:'Monochromatic', analogous:'Analogous', complementary:'Complementary', 'split-complementary':'Split-Complementary', triadic:'Triadic', tetradic:'Tetradic' };
+    infoBar.innerHTML = `<span class="px-3 py-1 rounded-full bg-slate-700 text-slate-300">${gridSize}×${gridSize} Grid</span><span class="px-3 py-1 rounded-full bg-slate-700 text-slate-300">${gridSize*gridSize} Islands</span><span class="px-3 py-1 rounded-full bg-slate-700 text-slate-300">${resolution}×${resolution}px</span><span class="px-3 py-1 rounded-full bg-blue-900/50 text-blue-300 border border-blue-700/50">${schemeNames[colorScheme]||colorScheme}</span>`;
+  }
+
+  function updateHexColorList() {
+    if (state.currentColors.length === 0) { hexColorList.innerHTML = '<p class="text-xs text-slate-500 text-center">No colors yet</p>'; return; }
+    const seen = new Set(), unique = [];
+    for (const hex of state.currentColors) { const upper = hex.toUpperCase(); if (!seen.has(upper)) { seen.add(upper); unique.push(upper); } }
+    hexColorList.innerHTML = unique.map(hex => `<div class="hex-list-item flex items-center gap-2 px-2 py-1.5 text-xs" data-hex="${hex}"><span class="w-4 h-4 rounded-sm flex-shrink-0 border border-slate-600" style="background-color:${hex};"></span><span class="text-slate-300 font-mono">${hex}</span><span class="copied-tooltip text-green-400 ml-auto text-[10px]">Copied!</span></div>`).join('');
+    hexColorList.querySelectorAll('.hex-list-item').forEach(item => { item.addEventListener('click', function() { const hex = this.getAttribute('data-hex'); navigator.clipboard.writeText(hex).then(() => { this.classList.add('show-tooltip'); setTimeout(() => this.classList.remove('show-tooltip'), 1200); }).catch(() => { const ta = document.createElement('textarea'); ta.value = hex; ta.style.cssText = 'position:fixed;opacity:0;'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); this.classList.add('show-tooltip'); setTimeout(() => this.classList.remove('show-tooltip'), 1200); }); }); });
+  }
+
+  function drawColorWheel() {
+    const canvas = colorWheelCanvas, ctx = colorWheelCtx;
+    const size = canvas.width, cx = size/2, cy = size/2, outerR = size/2-3, innerR = outerR*0.22;
+    ctx.clearRect(0,0,size,size);
+    for (let i = 0; i < 360; i++) { const sa = (i/360)*Math.PI*2 - Math.PI/2, ea = ((i+1)/360)*Math.PI*2 - Math.PI/2; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.arc(cx,cy,outerR,sa,ea); ctx.closePath(); ctx.fillStyle = `hsl(${(i/360)*360},100%,50%)`; ctx.fill(); }
+    const rg = ctx.createRadialGradient(cx,cy,innerR*0.4,cx,cy,outerR); rg.addColorStop(0,'rgba(255,255,255,1)'); rg.addColorStop(0.3,'rgba(255,255,255,0.8)'); rg.addColorStop(0.7,'rgba(255,255,255,0.1)'); rg.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.beginPath(); ctx.arc(cx,cy,outerR,0,Math.PI*2); ctx.fillStyle=rg; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx,cy,outerR,0,Math.PI*2); ctx.strokeStyle='#475569'; ctx.lineWidth=1.5; ctx.stroke();
+    if (state.currentColors.length===0) return;
+    const hueMap = new Map();
+    for (const hex of state.currentColors) { if(hex==='#ffffff'||hex==='#000000')continue; const hsl=hexToHSL(hex); const rh=Math.round(hsl.h); if(!hueMap.has(rh))hueMap.set(rh,{h:hsl.h,s:hsl.s}); }
+    for (const [_,info] of hueMap) { const angle=(info.h-90)*(Math.PI/180), dist=innerR+(outerR-innerR)*(info.s/100)*0.85; const dx=cx+Math.cos(angle)*dist, dy=cy+Math.sin(angle)*dist; ctx.beginPath(); ctx.arc(dx,dy,4.5,0,Math.PI*2); ctx.fillStyle='#1e293b'; ctx.fill(); ctx.strokeStyle='#ffffff'; ctx.lineWidth=1.2; ctx.stroke(); ctx.beginPath(); ctx.arc(dx,dy,2.5,0,Math.PI*2); ctx.fillStyle='#ffffff'; ctx.fill(); }
+  }
+
+  function setWheelSize(newSize) { newSize = Math.max(80, Math.min(300, newSize)); state.wheelSize = newSize; colorWheelCanvas.width = newSize; colorWheelCanvas.height = newSize; colorWheelOverlay.style.width = (newSize+12)+'px'; colorWheelOverlay.style.height = (newSize+12)+'px'; drawColorWheel(); }
+  function updateSchemePill() { const activeBtn = colorSchemeGroup.querySelector('.scheme-btn.active[data-scheme="'+state.colorScheme+'"]'); if (!activeBtn) return; const containerRect = colorSchemeGroup.getBoundingClientRect(), btnRect = activeBtn.getBoundingClientRect(); schemePill.style.left = (btnRect.left - containerRect.left) + 'px'; schemePill.style.top = (btnRect.top - containerRect.top) + 'px'; schemePill.style.width = btnRect.width + 'px'; schemePill.style.height = btnRect.height + 'px'; }
+
+  // Toggle base color visibility (hide for random chaos)
+  function toggleBaseColor() {
+    baseColorGroup.style.display = (state.colorScheme === 'random') ? 'none' : 'block';
+    if (state.colorScheme === 'random') {
+      document.getElementById('regenerateRandomBtn').classList.remove('hidden');
+    } else {
+      document.getElementById('regenerateRandomBtn').classList.add('hidden');
+    }
+  }
+
+  colorSchemeGroup.addEventListener('click', function(e) {
+    const btn = e.target.closest('.scheme-btn'); if (!btn) return;
+    const scheme = btn.getAttribute('data-scheme'); state.colorScheme = scheme;
+    colorSchemeGroup.querySelectorAll('.scheme-btn').forEach(b => b.classList.remove('active')); btn.classList.add('active');
+    updateSchemePill(); toggleBaseColor(); pushUndo(); renderTexture(true);
+  });
+
+  // Regenerate Random button — pure random + rejection sampling
+  document.getElementById('regenerateRandomBtn').addEventListener('click', function() {
+    const N = state.gridSize;
+    const minGap = 12;
+    const maxRetries = 100;
+    let anchors = [];
+    for (let retry = 0; retry < maxRetries; retry++) {
+      anchors = [];
+      for (let i = 0; i < N; i++) { anchors.push(Math.random() * 360); }
+      anchors.sort((a, b) => a - b);
+      let ok = true;
+      for (let i = 0; i < N; i++) {
+        const a = anchors[i];
+        const b = anchors[(i + 1) % N];
+        const gap = Math.min(Math.abs(b - a), 360 - Math.abs(b - a));
+        if (gap < minGap) { ok = false; break; }
+      }
+      if (ok) break;
+    }
+    state.randomHueAnchors = anchors;
+    pushUndo();
+    renderTexture(false);
+  });
+
+  colorWheelCanvas.addEventListener('mousedown', function(e) {
+    const rect = colorWheelCanvas.getBoundingClientRect(); const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const size = colorWheelCanvas.width, cx = size/2, cy = size/2, outerR = size/2-3;
+    if (Math.sqrt((mx-cx)**2+(my-cy)**2) > outerR+10 || Math.sqrt((mx-cx)**2+(my-cy)**2) < 5) return;
+    state.isDraggingDots = true; state.dragStartAngle = Math.atan2(my-cy,mx-cx); state.dragStartHueOffset = state.hueOffset;
+    e.preventDefault(); e.stopPropagation();
+  });
+
+  window.addEventListener('mousemove', function(e) {
+    if (state.isResizingWheel) { const dx = e.clientX - state.resizeStartX, dy = e.clientY - state.resizeStartY; setWheelSize(Math.max(80, Math.min(300, state.resizeStartSize + Math.max(dx, dy)))); return; }
+    if (!state.isDraggingDots) return;
+    const rect = colorWheelCanvas.getBoundingClientRect(); const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const size = colorWheelCanvas.width, cx = size/2, cy = size/2;
+    let deltaDeg = (Math.atan2(my-cy,mx-cx) - state.dragStartAngle) * (180/Math.PI);
+    state.hueOffset = ((state.dragStartHueOffset + deltaDeg) % 360 + 360) % 360;
+    const { baseColor, colorScheme, gridSize, seed } = state;
+    state.currentColors = generateSchemeColors(baseColor, colorScheme, gridSize, seed, state.hueOffset);
+    drawColorWheel(); updateHexColorList();
+  });
+
+  window.addEventListener('mouseup', function(e) {
+    if (state.isDraggingDots) { state.isDraggingDots = false; pushUndo(); renderTexture(false); }
+    if (state.isResizingWheel) state.isResizingWheel = false;
+  });
+
+  wheelResizeHandle.addEventListener('mousedown', function(e) { e.preventDefault(); e.stopPropagation(); state.isResizingWheel = true; state.resizeStartSize = state.wheelSize; state.resizeStartX = e.clientX; state.resizeStartY = e.clientY; });
+  colorWheelToggle.addEventListener('click', function() { state.wheelVisible = !state.wheelVisible; if (state.wheelVisible) { colorWheelOverlay.classList.remove('hidden-overlay'); colorWheelToggle.textContent = '🎯'; } else { colorWheelOverlay.classList.add('hidden-overlay'); colorWheelToggle.textContent = '👁'; } });
+
+  function downloadPNG() {
+    const { resolution, gridSize, colorScheme } = state;
+    offscreenCanvas.toBlob(function(blob) {
+      const url = URL.createObjectURL(blob); downloadLink.href = url;
+      const schemeShort = { random:'chaos', monochromatic:'mono',analogous:'analog',complementary:'comp','split-complementary':'splitcomp',triadic:'triad',tetradic:'tetra' }[colorScheme]||colorScheme;
+      const fourDigit = Math.floor(Math.random()*10000).toString().padStart(4,'0');
+      downloadLink.download = `uv-island-${schemeShort}-${gridSize}x${gridSize}-${resolution}px-${fourDigit}.png`;
+      downloadLink.click(); URL.revokeObjectURL(url);
+    }, 'image/png');
+  }
+
+  function reapplyAdjustments() {
+    const { resolution, gridSize, borderWidth, plusThickness, transparentGap, colorScheme, baseColor, seed, hueOffset } = state;
+    const colors = state.currentColors.length > 0 ? state.currentColors : generateSchemeColors(baseColor, colorScheme, gridSize, seed, hueOffset);
+    state.currentColors = colors;
+    const cellSize = resolution / gridSize;
+    const scaledBorder = Math.max(1, Math.round((borderWidth / 1024) * resolution));
+    const scaledGap = Math.max(1, Math.round((transparentGap / 1024) * resolution));
+    const scaledPlusThick = Math.max(1, Math.round((plusThickness / 1024) * resolution));
+    offscreenCanvas.width = resolution; offscreenCanvas.height = resolution;
+    offscreenCtx.clearRect(0, 0, resolution, resolution);
+    for (let row = 0; row < gridSize; row++) {
+      for (let col = 0; col < gridSize; col++) {
+        const idx = row * gridSize + col;
+        const islandX = col * cellSize + scaledGap, islandY = row * cellSize + scaledGap;
+        const islandW = cellSize - scaledGap * 2, islandH = cellSize - scaledGap * 2;
+        offscreenCtx.fillStyle = colors[idx] || '#ffffff'; offscreenCtx.fillRect(islandX, islandY, islandW, islandH);
+        offscreenCtx.strokeStyle = '#000000'; offscreenCtx.lineWidth = scaledBorder; offscreenCtx.strokeRect(islandX, islandY, islandW, islandH);
+        const cx = islandX + islandW / 2, cy = islandY + islandH / 2, halfThick = scaledPlusThick / 2;
+        offscreenCtx.fillStyle = '#000000'; offscreenCtx.fillRect(islandX, cy - halfThick, islandW, scaledPlusThick); offscreenCtx.fillRect(cx - halfThick, islandY, scaledPlusThick, islandH);
+      }
+    }
+    applyPostProcessing(); updatePreview(); updateInfoBar(); drawColorWheel(); updateHexColorList();
+  }
+
+  previewCanvas.addEventListener('wheel', function(e) { e.preventDefault(); const rect = previewCanvas.getBoundingClientRect(), ds = previewCanvas.width; const mpx = e.clientX - rect.left, mpy = e.clientY - rect.top; const bs = ds / state.resolution, oes = bs * state.zoom; const tx = state.panX + (mpx - ds/2) / oes, ty = state.panY + (mpy - ds/2) / oes; state.zoom = Math.max(0.5, Math.min(15, state.zoom * (e.deltaY<0?1.15:1/1.15))); const nes = bs * state.zoom; state.panX = tx - (mpx - ds/2)/nes; state.panY = ty - (mpy - ds/2)/nes; const h = state.resolution/(2*state.zoom); state.panX = Math.max(-h*0.5, Math.min(state.resolution+h*0.5, state.panX)); state.panY = Math.max(-h*0.5, Math.min(state.resolution+h*0.5, state.panY)); updatePreview(); }, { passive: false });
+  previewCanvas.addEventListener('mousedown', function(e) { if (e.button===1) { e.preventDefault(); state.isPanning=true; state.lastMouseX=e.clientX; state.lastMouseY=e.clientY; previewCanvas.classList.add('panning'); } });
+  window.addEventListener('mousemove', function(e) { if (state.isDraggingDots||state.isResizingWheel) return; if (!state.isPanning) return; const dx=e.clientX-state.lastMouseX, dy=e.clientY-state.lastMouseY; state.lastMouseX=e.clientX; state.lastMouseY=e.clientY; const es = (previewCanvas.width/state.resolution)*state.zoom; state.panX-=dx/es; state.panY-=dy/es; const h = state.resolution/(2*state.zoom); state.panX=Math.max(-h*0.5,Math.min(state.resolution+h*0.5,state.panX)); state.panY=Math.max(-h*0.5,Math.min(state.resolution+h*0.5,state.panY)); updatePreview(); });
+  window.addEventListener('mouseup', function(e) { if (state.isPanning) { state.isPanning=false; previewCanvas.classList.remove('panning'); } });
+  previewCanvas.addEventListener('auxclick', function(e) { if (e.button===1) e.preventDefault(); });
+  previewCanvas.addEventListener('contextmenu', function(e) { e.preventDefault(); });
+
+  resolutionSelect.addEventListener('change', function() { state.resolution = parseInt(this.value); resetView(); });
+  gridSizeSelect.addEventListener('change', function() { state.gridSize = parseInt(this.value); resetView(); });
+  borderWidthInput.addEventListener('input', function() { state.borderWidth = parseInt(this.value); borderWidthLabel.textContent = state.borderWidth+'px'; });
+  plusThicknessInput.addEventListener('input', function() { state.plusThickness = parseInt(this.value); plusThicknessLabel.textContent = state.plusThickness+'px'; });
+  transparentGapInput.addEventListener('input', function() { state.transparentGap = parseInt(this.value); transparentGapLabel.textContent = state.transparentGap+'px'; });
+  baseColorInput.addEventListener('input', function() { state.baseColor = this.value; baseColorHex.textContent = this.value; });
+
+  document.getElementById('saturation').addEventListener('input', function() { state.saturation = parseInt(this.value); document.getElementById('satLabel').textContent = state.saturation+'%'; });
+  document.getElementById('brightness').addEventListener('input', function() { state.brightness = parseInt(this.value); document.getElementById('briLabel').textContent = state.brightness+'%'; });
+  document.getElementById('contrast').addEventListener('input', function() { state.contrast = parseInt(this.value); document.getElementById('conLabel').textContent = state.contrast+'%'; });
+  document.getElementById('gamma').addEventListener('input', function() { state.gamma = parseInt(this.value); document.getElementById('gamLabel').textContent = (state.gamma/100).toFixed(1); });
+  document.getElementById('glow').addEventListener('input', function() { state.glow = parseInt(this.value); document.getElementById('gloLabel').textContent = state.glow; });
+  document.getElementById('bloom').addEventListener('input', function() { state.bloom = parseInt(this.value); document.getElementById('bloLabel').textContent = state.bloom; });
+  document.getElementById('emission').addEventListener('input', function() { state.emission = parseInt(this.value); document.getElementById('emiLabel').textContent = state.emission; });
+
+  ['saturation','brightness','contrast','gamma','glow','bloom','emission'].forEach(id => { document.getElementById(id).addEventListener('change', reapplyAdjustments); });
+
+  resetAdjBtn.addEventListener('click', function() { state.saturation=100; state.brightness=100; state.contrast=100; state.gamma=100; state.glow=0; state.bloom=0; state.emission=0; updateAllSliders(); reapplyAdjustments(); });
+  undoBtn.addEventListener('click', performUndo);
+
+  generateBtn.addEventListener('click', function() {
+    state.resolution = parseInt(resolutionSelect.value); state.gridSize = parseInt(gridSizeSelect.value);
+    state.borderWidth = parseInt(borderWidthInput.value); state.plusThickness = parseInt(plusThicknessInput.value);
+    state.transparentGap = parseInt(transparentGapInput.value); state.baseColor = baseColorInput.value;
+    resetView(); pushUndo(); renderTexture(true);
+  });
+  downloadBtn.addEventListener('click', function() {
+    state.resolution = parseInt(resolutionSelect.value); state.gridSize = parseInt(gridSizeSelect.value);
+    state.borderWidth = parseInt(borderWidthInput.value); state.plusThickness = parseInt(plusThicknessInput.value);
+    state.transparentGap = parseInt(transparentGapInput.value); state.baseColor = baseColorInput.value;
+    renderTexture(false); setTimeout(downloadPNG, 50);
+  });
+  resetViewBtn.addEventListener('click', resetView);
+  downloadBtn2.addEventListener('click', function() {
+    state.resolution = parseInt(resolutionSelect.value); state.gridSize = parseInt(gridSizeSelect.value);
+    state.borderWidth = parseInt(borderWidthInput.value); state.plusThickness = parseInt(plusThicknessInput.value);
+    state.transparentGap = parseInt(transparentGapInput.value); state.baseColor = baseColorInput.value;
+    renderTexture(false); setTimeout(downloadPNG, 50);
+  });
+  window.addEventListener('resize', function() { updatePreview(); updateSchemePill(); });
+
+  function init() { state.panX = state.resolution/2; state.panY = state.resolution/2; updateSchemePill(); toggleBaseColor(); renderTexture(false); drawColorWheel(); updateHexColorList(); updateAllSliders(); updateUndoUI(); }
+  init();
+})();
+</script>
+</body>
+</html>

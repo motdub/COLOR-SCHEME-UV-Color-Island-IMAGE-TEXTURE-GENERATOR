@@ -1,0 +1,1 @@
+cd "c:\3d-model-creator-TEXTURES-GEN" ; .\launch-browser-GUI.bat
